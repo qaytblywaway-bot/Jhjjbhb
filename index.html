@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>التقاط صورة - موقعي</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+  <style>
+    body { background:#f7f9fc; }
+    .center-card { max-width:820px; margin:30px auto; }
+    .avatar-circle { width:60px; height:60px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-weight:700; background:#0d6efd; color:#fff; }
+    .hidden { display:none !important; }
+    video, canvas { max-width:100%; border-radius:10px; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+  <div class="container">
+    <a class="navbar-brand" href="#">موقعي</a>
+    <div class="d-flex align-items-center">
+      <span id="nav-user-email" class="me-3 text-muted"></span>
+      <button id="logoutBtn" class="btn btn-outline-danger btn-sm d-none">تسجيل الخروج</button>
+    </div>
+  </div>
+</nav>
+
+<main class="container center-card">
+  <!-- القائمة الرئيسية -->
+  <div id="mainContent" class="card p-4 shadow-sm d-none">
+    <div class="d-flex align-items-center mb-3">
+      <div id="avatar" class="avatar-circle me-3">م</div>
+      <div>
+        <h4 id="displayName" class="mb-0">مرحبًا</h4>
+        <small id="emailSmall" class="text-muted"></small>
+      </div>
+    </div>
+    <hr>
+    <h5>القائمة الرئيسية</h5>
+    <div class="list-group my-3">
+      <a href="#" id="openProfile" class="list-group-item list-group-item-action">التقاط صورة بالكاميرا الأمامية</a>
+      <a href="#" class="list-group-item list-group-item-action">الصفحة الشخصية</a>
+      <a href="#" class="list-group-item list-group-item-action">الإعدادات</a>
+    </div>
+
+    <hr>
+    <h6>الصور التي التقطتها:</h6>
+    <div id="photosList" class="row g-2"></div>
+  </div>
+
+  <!-- صفحة التقاط الصورة -->
+  <div id="profilePage" class="card p-4 shadow-sm hidden">
+    <h5>تشغيل الكاميرا الأمامية...</h5>
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas" class="hidden"></canvas>
+    <p class="mt-2 text-muted">سيتم التقاط صورة تلقائيًا بعد ثانيتين.</p>
+    <button id="backBtn" class="btn btn-secondary mt-3">العودة للقائمة</button>
+  </div>
+
+  <div id="notLogged" class="card p-4 text-center">
+    <p>جاري التحقق من حالة تسجيل الدخول...</p>
+  </div>
+</main>
+
+<!-- مودال تسجيل الدخول -->
+<div class="modal fade show" id="loginModal" tabindex="-1" style="display:block; background:rgba(0,0,0,.5);">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="direction:rtl;">
+      <div class="modal-header"><h5 class="modal-title">تسجيل الدخول</h5></div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">البريد الإلكتروني</label>
+          <input id="emailInput" type="email" class="form-control" placeholder="you@example.com" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">اسم العرض (اختياري)</label>
+          <input id="nameInput" type="text" class="form-control" placeholder="اسمك الظاهر" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="loginBtn" class="btn btn-primary">دخول</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const USERS_KEY='site_users_v1';
+const CURRENT_KEY='site_current_user_v1';
+const PHOTOS_KEY='site_photos_v1';
+
+function loadUsers(){ try{return JSON.parse(localStorage.getItem(USERS_KEY)||'{}');}catch(e){return{};} }
+function saveUsers(o){ localStorage.setItem(USERS_KEY,JSON.stringify(o)); }
+function setCurrent(e){ localStorage.setItem(CURRENT_KEY,e); }
+function getCurrent(){ return localStorage.getItem(CURRENT_KEY); }
+function clearCurrent(){ localStorage.removeItem(CURRENT_KEY); }
+function loadPhotos(){ try{return JSON.parse(localStorage.getItem(PHOTOS_KEY)||'{}');}catch(e){return{};} }
+function savePhotos(o){ localStorage.setItem(PHOTOS_KEY,JSON.stringify(o)); }
+
+const loginBtn=document.getElementById('loginBtn');
+const emailInput=document.getElementById('emailInput');
+const nameInput=document.getElementById('nameInput');
+const loginModal=document.getElementById('loginModal');
+
+const mainContent=document.getElementById('mainContent');
+const notLogged=document.getElementById('notLogged');
+const navUserEmail=document.getElementById('nav-user-email');
+const logoutBtn=document.getElementById('logoutBtn');
+const avatar=document.getElementById('avatar');
+const displayNameElem=document.getElementById('displayName');
+const emailSmall=document.getElementById('emailSmall');
+
+const openProfile=document.getElementById('openProfile');
+const profilePage=document.getElementById('profilePage');
+const video=document.getElementById('video');
+const canvas=document.getElementById('canvas');
+const backBtn=document.getElementById('backBtn');
+const photosList=document.getElementById('photosList');
+
+loginBtn.onclick=()=>{
+  const email=emailInput.value.trim().toLowerCase();
+  const name=nameInput.value.trim();
+  if(!email.includes('@')) return;
+  const users=loadUsers();
+  if(!users[email]) users[email]={email,name:name||email.split('@')[0]};
+  saveUsers(users); setCurrent(email); hideLoginAndShowMain();
+};
+
+function hideLoginAndShowMain(){
+  loginModal.style.display='none'; loginModal.classList.remove('show');
+  const cur=getCurrent(); if(!cur)return;
+  const u=loadUsers()[cur]; if(!u)return;
+  navUserEmail.textContent=u.email; logoutBtn.classList.remove('d-none');
+  avatar.textContent=(u.name||u.email).slice(0,1).toUpperCase();
+  displayNameElem.textContent=u.name||u.email; emailSmall.textContent=u.email;
+  renderPhotos();
+  mainContent.classList.remove('d-none'); notLogged.classList.add('d-none');
+}
+
+window.onload=()=>{ if(getCurrent()){ hideLoginAndShowMain(); } else { notLogged.classList.remove('d-none'); } };
+logoutBtn.onclick=()=>{ clearCurrent(); location.reload(); };
+
+openProfile.onclick=(e)=>{
+  e.preventDefault();
+  mainContent.classList.add('hidden');
+  profilePage.classList.remove('hidden');
+  startCamera();
+};
+
+backBtn.onclick=()=>{
+  stopCamera();
+  profilePage.classList.add('hidden');
+  mainContent.classList.remove('hidden');
+};
+
+function startCamera(){
+  navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' } })
+  .then(stream=>{
+    video.srcObject=stream;
+    setTimeout(capturePhoto,2000); // بعد ثانيتين
+  })
+  .catch(err=>{ alert('فشل فتح الكاميرا: '+err); });
+}
+
+function stopCamera(){
+  if(video.srcObject){
+    video.srcObject.getTracks().forEach(t=>t.stop());
+  }
+}
+
+function capturePhoto(){
+  const ctx=canvas.getContext('2d');
+  canvas.width=video.videoWidth;
+  canvas.height=video.videoHeight;
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  const dataUrl=canvas.toDataURL('image/png');
+  const cur=getCurrent();
+  const photos=loadPhotos();
+  if(!photos[cur]) photos[cur]=[];
+  photos[cur].push(dataUrl);
+  savePhotos(photos);
+  stopCamera();
+  profilePage.classList.add('hidden');
+  mainContent.classList.remove('hidden');
+  renderPhotos();
+}
+
+function renderPhotos(){
+  const cur=getCurrent();
+  const photos=loadPhotos()[cur]||[];
+  photosList.innerHTML='';
+  photos.forEach(p=>{
+    const col=document.createElement('div');
+    col.className='col-4';
+    col.innerHTML=`<img src="${p}" class="img-fluid rounded shadow-sm"/>`;
+    photosList.appendChild(col);
+  });
+}
+</script>
+</body>
+</html>
